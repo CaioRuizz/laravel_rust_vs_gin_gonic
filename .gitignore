@@ -1,0 +1,10 @@
+# Rust
+apps/laravel-rust/target/
+# Go
+apps/gin/bench-gin
+# Ambiente e segredos
+.env*
+*.pem
+# Resultados brutos grandes vão para o NAS (ADR 0002)
+resultados/brutos/
+.DS_Store
