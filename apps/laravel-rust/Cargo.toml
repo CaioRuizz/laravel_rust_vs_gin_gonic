@@ -1,0 +1,18 @@
+[package]
+name = "bench-laravel-rust"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+# Mantém `app` como nome da biblioteca, como no esqueleto oficial (laravel/rust v0.1.2).
+[lib]
+name = "app"
+
+[dependencies]
+# Só API: sem Inertia nem templates (features padrão desligadas).
+laravel-rust = { version = "=0.1.4", default-features = false, features = ["database-postgres"] }
+# O esqueleto oficial usa mimalloc como alocador global; mantido para refletir o uso idiomático.
+mimalloc = "=0.1.52"
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
