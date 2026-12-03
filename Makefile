@@ -31,9 +31,11 @@ lint: ## Formatação e análise estática (Go e Rust)
 
 test: test-unidade test-equivalencia ## Todos os testes
 
-test-unidade: ## Testes unitários das duas implementações (sem banco)
+test-unidade: ## Testes unitários das implementações e do orquestrador (sem banco)
 	$(GO_RUN) go test ./...
 	$(RUST_RUN) cargo test --locked --release
+	docker run --rm --label lrbench.projeto=1 -v "$(CURDIR)/bench":/bench:ro -w /bench $(PY_IMG) \
+		python -m unittest -v test_executar
 
 test-equivalencia: up ## Mesmas requisições aos três servidores, conferindo o contrato
 	docker run --rm --label lrbench.projeto=1 --network lrbench_default \
@@ -52,8 +54,9 @@ smoke: up ## Confere que os três servidores respondem igual em /api/json
 	done | tee /dev/stderr | cut -d' ' -f2- | sort -u | wc -l | tr -d ' ' | grep -qx 1 \
 		&& echo "smoke: respostas idênticas" || { echo "smoke: respostas diferentes"; exit 1; }
 
-bench: ## Rodada de carga (fase 2)
-	@echo "Ainda não implementado: entra na fase 2 (docs/fases.md)."; exit 1
+PERFIL ?= rapido
+bench: ## Rodada de carga (PERFIL=rapido|completo; CARGAS=json,cpu… opcional)
+	python3 bench/executar.py --perfil $(PERFIL) $(if $(CARGAS),--cargas $(CARGAS))
 
 relatorio: ## Gera o relatório com gráficos (fase 3)
 	@echo "Ainda não implementado: entra na fase 3 (docs/fases.md)."; exit 1
