@@ -20,6 +20,25 @@ class Gargalo(unittest.TestCase):
         self.assertEqual(relatorio.gargalo(None, None), "outro")
 
 
+class LimiteDaCarga(unittest.TestCase):
+    def test_maioria_e_empate_de_tres(self):
+        self.assertEqual(relatorio.limite_da_carga(["servidor", "servidor", "banco"]), "servidor")
+        self.assertEqual(relatorio.limite_da_carga(["servidor", "banco", "outro"]), "varia")
+        self.assertEqual(relatorio.limite_da_carga(["outro"]), "outro")
+
+
+class Instabilidade(unittest.TestCase):
+    @staticmethod
+    def taxa(*p99s):
+        return {"rodadas": [{"latencia_ms": {"p99": v}} for v in p99s]}
+
+    def test_pior_acima_de_tres_vezes_a_melhor(self):
+        self.assertEqual(relatorio.faixa_p99(self.taxa(9.9, 924.3, 1188.1)), (9.9, 1188.1))
+        self.assertTrue(relatorio.instavel(self.taxa(9.9, 924.3, 1188.1)))
+        self.assertFalse(relatorio.instavel(self.taxa(1.0, 2.9, 3.0)))
+        self.assertFalse(relatorio.instavel(self.taxa()))
+
+
 class Relativos(unittest.TestCase):
     def test_relativo_a_referencia(self):
         def servidor(mediana, minimo, maximo):

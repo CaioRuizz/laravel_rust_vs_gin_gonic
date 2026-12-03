@@ -32,6 +32,10 @@ CORES = {
 # Limiares para apontar o gargalo de uma medição (média de CPU durante a rodada).
 CPU_SATURADA_PCT = 160  # 80% de 2 CPUs (servidor e Postgres têm 2 cada)
 
+# Uma latência é "instável" quando a pior rodada válida passa de 3× a melhor: a mediana de 3 rodadas
+# então depende de qual rodada pegou uma pausa do ambiente (ex.: fsync do disco), não do servidor.
+INSTABILIDADE_RAZAO = 3
+
 
 # --- Números -------------------------------------------------------------------------------
 
@@ -50,7 +54,26 @@ def gargalo(servidor_cpu: float | None, banco_cpu: float | None) -> str:
     return "outro"
 
 
+def faixa_p99(taxa: dict) -> tuple[float, float]:
+    valores = [r["latencia_ms"]["p99"] for r in taxa["rodadas"] if "p99" in r.get("latencia_ms", {})]
+    return (min(valores), max(valores)) if valores else (0.0, 0.0)
+
+
+def instavel(taxa: dict) -> bool:
+    minimo, maximo = faixa_p99(taxa)
+    return minimo > 0 and maximo > INSTABILIDADE_RAZAO * minimo
+
+
+def limite_da_carga(gargalos: list[str]) -> str:
+    """O limite comum aos servidores; se cada um bate num limite diferente, diz isso."""
+    mais_comum = max(set(gargalos), key=gargalos.count)
+    if gargalos.count(mais_comum) == 1 and len(gargalos) > 1:
+        return "varia"
+    return mais_comum
+
+
 DESCRICAO_GARGALO = {
+    "varia": "varia por servidor (ver Recursos)",
     "servidor": "CPU do servidor",
     "banco": "CPU do Postgres",
     "outro": "nenhuma CPU no teto (espera de disco/rede)",
@@ -153,7 +176,7 @@ def grafico_vazao_relativa(cargas: dict) -> str:
 
 
 def grafico_pequenos(cargas: dict, titulo: str, subtitulo: str, valor_de, unidade: str, casas: int,
-                     subtitulo_painel) -> str:
+                     subtitulo_painel, nota_de=lambda carga, servidor: "") -> str:
     """Pequenos múltiplos: um painel por carga, cada um com a própria escala."""
     colunas, largura_painel, altura_painel = 2, 360, 96
     largura = 20 + colunas * largura_painel + 20
@@ -174,7 +197,7 @@ def grafico_pequenos(cargas: dict, titulo: str, subtitulo: str, valor_de, unidad
             partes.append(f'<text class="eixo" x="{x0 + 112}" y="{y + 9}" text-anchor="end">{NOMES[servidor]}</text>')
             comprimento = valores[servidor] / maior * area
             partes.append(barra(x0 + 120, y, comprimento, 10, servidor))
-            partes.append(f'<text class="valor" x="{x0 + 120 + comprimento + 6:.1f}" y="{y + 9}">{numero(valores[servidor], casas)} {unidade}</text>')
+            partes.append(f'<text class="valor" x="{x0 + 120 + comprimento + 6:.1f}" y="{y + 9}">{numero(valores[servidor], casas)} {unidade}{escape(nota_de(carga, servidor))}</text>')
     return documento(largura, altura, titulo, subtitulo, "".join(partes))
 
 
@@ -197,9 +220,9 @@ def secao_vazao(cargas: dict) -> str:
             mediana = maximo["rodada_mediana"]
             linha.append(f'{numero(maximo["rps_mediana"])} ({numero(maximo["rps_min"])}–{numero(maximo["rps_max"])})')
             gargalos.append(gargalo(mediana["servidor"].get("cpu_media_pct"), mediana["banco"].get("cpu_media_pct")))
-        linha.append(DESCRICAO_GARGALO[max(set(gargalos), key=gargalos.count)])
+        linha.append(DESCRICAO_GARGALO[limite_da_carga(gargalos)])
         linhas.append(linha)
-    return tabela(["Carga", *[f"{NOMES[s]} (req/s)" for s in SERVIDORES], "Limite mais comum"], linhas,
+    return tabela(["Carga", *[f"{NOMES[s]} (req/s)" for s in SERVIDORES], "Limite"], linhas,
                   [":--", "--:", "--:", "--:", ":--"])
 
 
@@ -229,9 +252,13 @@ def secao_latencia(cargas: dict) -> str:
             lat = taxa["latencia_ms"]
             descartadas = taxa["descartadas"]
             nota = "—" if not descartadas else f'{len(descartadas)} ({", ".join(d["inicio_local"] for d in descartadas)})'
+            minimo, maximo = faixa_p99(taxa)
+            p99 = f'{numero(lat.get("p99", 0), 2)} ({numero(minimo, 2)}–{numero(maximo, 2)})'
+            if instavel(taxa):
+                p99 += " ⚠"
             linhas.append([
                 carga["descricao"], numero(carga["taxa_fixa"]), NOMES[servidor],
-                numero(lat.get("p50", 0), 2), numero(lat.get("p99", 0), 2), numero(lat.get("p99.9", 0), 2),
+                numero(lat.get("p50", 0), 2), p99, numero(lat.get("p99.9", 0), 2),
                 f'{len(taxa["rodadas"])}', nota,
             ])
     return tabela(["Carga", "Taxa fixa (req/s)", "Servidor", "p50 (ms)", "p99 (ms)", "p99,9 (ms)", "Rodadas válidas",
@@ -248,7 +275,9 @@ def gerar(resumo: Path) -> None:
         cargas, "Latência p99 a taxa fixa",
         "Mediana das rodadas; mesma taxa para os três em cada carga (50% da menor vazão). Menor é melhor.",
         lambda c, s: c["servidores"][s]["taxa"]["latencia_ms"].get("p99", 0), "ms", 2,
-        lambda c: f'taxa fixa de {numero(c["taxa_fixa"])} req/s'))
+        lambda c: f'taxa fixa de {numero(c["taxa_fixa"])} req/s'
+                  + (" · ⚠ instável entre rodadas" if any(instavel(c["servidores"][s]["taxa"]) for s in SERVIDORES) else ""),
+        lambda c, s: " ⚠" if instavel(c["servidores"][s]["taxa"]) else ""))
     (SAIDA_SVG / "memoria-pico.svg").write_text(grafico_pequenos(
         cargas, "Memória do servidor no pico (RSS)",
         "Maior amostra do docker stats na rodada mediana de vazão máxima. Menor é melhor.",
@@ -281,7 +310,7 @@ correção de *coordinated omission*. Servidor com 2 CPUs, Postgres com 2, gerad
 
 ![Vazão máxima relativa ao Gin + pgx](relatorio/vazao-relativa.svg)
 
-Mediana das rodadas, com a faixa entre a pior e a melhor entre parênteses. "Limite mais comum"
+Mediana das rodadas, com a faixa entre a pior e a melhor entre parênteses. "Limite"
 aponta o recurso no teto durante a medição (CPU média ≥ {CPU_SATURADA_PCT}% de 200%).
 
 {secao_vazao(cargas)}
@@ -289,6 +318,10 @@ aponta o recurso no teto durante a medição (CPU média ≥ {CPU_SATURADA_PCT}%
 ## Latência a taxa fixa
 
 ![Latência p99 a taxa fixa](relatorio/latencia-p99.svg)
+
+Mediana das rodadas válidas. Ao lado do p99, a faixa entre a melhor e a pior rodada; ⚠ marca as
+medianas instáveis (pior rodada acima de {INSTABILIDADE_RAZAO}× a melhor), que dependem de qual rodada
+pegou uma pausa do ambiente e não devem ser comparadas entre servidores.
 
 {secao_latencia(cargas)}
 
