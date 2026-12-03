@@ -54,6 +54,10 @@ CONCORRENCIA_TAXA = 256
 # Na VM, o gerador fica em núcleos próprios (compose.vm.yaml e ADR 0006).
 CPUS_OHA = int(os.environ.get("LRBENCH_CPUS_OHA", "4"))
 CPUSET_OHA = os.environ.get("LRBENCH_CPUSET_OHA", "")
+# O oha guarda o resultado de cada requisição até o fim da rodada: ~60 mil req/s por 60 s passa
+# de 1 GB (o Gin foi morto por falta de memória com 1 GB na VM). Cabe ao lado do servidor (1 GB)
+# e do Postgres (1 GB) nos 8 GB da VM.
+MEMORIA_OHA = "4g"
 # Pausa entre cargas, para o Umbrel esfriar (Pegadinhas: calor com carga contínua).
 PAUSA_ENTRE_CARGAS = int(os.environ.get("LRBENCH_PAUSA", "0"))
 LABEL = "lrbench.projeto=1"
@@ -255,7 +259,7 @@ def medir(carga: Carga, servidor: str, duracao: int, concorrencia: int, saida: P
     nome = f"lrbench-oha-{int(time.time() * 1000)}"
     extra = ["-q", f"{taxa:.0f}", "--latency-correction"] if taxa else []
     comando = [
-        "docker", "run", "-d", "--name", nome, "--label", LABEL, "--cpus", str(CPUS_OHA), *(["--cpuset-cpus", CPUSET_OHA] if CPUSET_OHA else []), "--memory", "1g",
+        "docker", "run", "-d", "--name", nome, "--label", LABEL, "--cpus", str(CPUS_OHA), *(["--cpuset-cpus", CPUSET_OHA] if CPUSET_OHA else []), "--memory", MEMORIA_OHA,
         "--network", REDE, "-v", f"{entrada}:/entrada:ro", "-v", f"{saida.parent}:/saida",
         IMAGEM_OHA, "--no-tui", "--worker-threads", str(CPUS_OHA), "-z", f"{duracao}s", "-c", str(concorrencia),
         *extra, "--output-format", "json", "-o", f"/saida/{saida.name}",
