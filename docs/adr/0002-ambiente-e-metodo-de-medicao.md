@@ -29,7 +29,7 @@ O benchmark roda no Mac do dono (Apple M4, 10 núcleos, 16 GB), em Docker Deskto
 - **Só um servidor de pé por vez** durante a medição.
 - Postgres local, não o do NAS: o do NAS é compartilhado e a rede entraria na medição.
 - O esquema é um só (`db/init.sql`), criado pelo Postgres; nenhum servidor roda migrações.
-- Pool de conexões igual nos três (`DB_POOL_MAX`).
+- Pool de conexões igual nos três (`DB_MAX_CONNECTIONS`, a variável que o Laravel Rust já lê).
 - Sem log de acesso por requisição em nenhum servidor (Laravel com `LOG_LEVEL=warn`; Gin com
   `gin.New()` + `Recovery`). Cada um usa a pilha de middleware padrão do seu grupo de API.
 - Laravel Rust em modo de produção (`APP_ENV=production`), com a proteção padrão de *Host*:

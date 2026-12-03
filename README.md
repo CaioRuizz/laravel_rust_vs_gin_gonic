@@ -4,7 +4,7 @@ Comparação de desempenho entre o [Laravel Rust](https://laravel.com/rust) (fra
 Laravel escrito em Rust, sobre Axum e Tokio) e o [Gin](https://gin-gonic.com) (Go), com
 pgx e com GORM no acesso ao banco.
 
-> **Estado:** em construção (fase 0 de 3). Ainda não há resultados. Veja
+> **Estado:** em construção (fase 1 de 3). Ainda não há resultados. Veja
 > [`docs/fases.md`](docs/fases.md).
 
 ## Cargas medidas
@@ -24,7 +24,7 @@ Precisa só de Docker (com BuildKit) e `make`. Nada é instalado na máquina.
 ```sh
 make setup   # constrói as imagens
 make lint    # formatação e análise estática
-make test    # testes unitários
+make test    # testes unitários e de equivalência entre os três servidores
 make smoke   # sobe tudo e confere que os servidores respondem igual
 make down    # para o ambiente
 make limpar  # remove containers, imagens e volumes do projeto
@@ -40,3 +40,7 @@ make limpar  # remove containers, imagens e volumes do projeto
 ## Decisões
 
 As decisões ficam em [`docs/adr/`](docs/adr/).
+
+## Licença
+
+[MIT](LICENSE).

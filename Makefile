@@ -4,6 +4,7 @@ SHELL := /bin/bash
 
 RUST_IMG := lrbench/rust-ferramentas:1.99.1
 GO_IMG   := golang:1.27.3-trixie
+PY_IMG   := python:3.13.18-slim-trixie
 COMPOSE  := docker compose
 SERVIDORES := laravel-rust gin-pgx gin-gorm
 
@@ -15,7 +16,7 @@ GO_RUN := docker run --rm --label lrbench.projeto=1 \
 	-v lrbench-go-mod-vol:/go/pkg/mod -v lrbench-go-build-vol:/root/.cache/go-build \
 	-v "$(CURDIR)/apps/gin":/src -w /src $(GO_IMG)
 
-.PHONY: help setup lint test up down smoke bench relatorio limpar
+.PHONY: help setup lint test test-unidade test-equivalencia up down smoke bench relatorio limpar
 
 help: ## Lista os alvos
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -28,12 +29,19 @@ lint: ## Formatação e análise estática (Go e Rust)
 	$(GO_RUN) sh -c 'test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }; go vet ./...'
 	$(RUST_RUN) sh -c 'cargo fmt --check && cargo clippy --locked --release -- -D warnings'
 
-test: ## Testes unitários das duas implementações
+test: test-unidade test-equivalencia ## Todos os testes
+
+test-unidade: ## Testes unitários das duas implementações (sem banco)
 	$(GO_RUN) go test ./...
 	$(RUST_RUN) cargo test --locked --release
 
+test-equivalencia: up ## Mesmas requisições aos três servidores, conferindo o contrato
+	docker run --rm --label lrbench.projeto=1 --network lrbench_default \
+		-v "$(CURDIR)/tests/equivalencia":/testes:ro $(PY_IMG) \
+		python -I -m unittest discover -s /testes -v
+
 up: ## Sobe o Postgres e os três servidores
-	$(COMPOSE) up -d --wait postgres $(SERVIDORES)
+	$(COMPOSE) up -d --build --wait postgres $(SERVIDORES)
 
 down: ## Para o ambiente (mantém volumes de cache)
 	$(COMPOSE) --profile carga down --remove-orphans

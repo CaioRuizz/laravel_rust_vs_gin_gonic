@@ -12,7 +12,7 @@ x-servidor: &servidor
       condition: service_healthy
   environment: &ambiente-servidor
     DATABASE_URL: postgres://bench:bench@postgres:5432/bench
-    DB_POOL_MAX: "32"
+    DB_MAX_CONNECTIONS: "32"
     # Segredo público de benchmark, sem valor real (ADR 0003).
     JWT_SECRET: benchmark-segredo-publico-nao-usar-em-producao
 
