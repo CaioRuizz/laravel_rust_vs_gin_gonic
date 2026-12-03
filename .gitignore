@@ -9,3 +9,4 @@ apps/gin/bench-gin
 .tmp/
 resultados/*-rapido/
 __pycache__/
+resultados/ultima-execucao.log

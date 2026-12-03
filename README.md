@@ -21,6 +21,9 @@ O CRUD é medido em quatro cargas separadas (ler, listar, criar, atualizar). O c
 
 Precisa só de Docker (com BuildKit) e `make`. Nada é instalado na máquina.
 
+As medições de referência rodam numa VM dedicada (8 vCPU, cada peça em núcleos próprios; ADR
+0006): `make vm-preparar`, `make vm-bench PERFIL=completo` e `make vm-resultados`.
+
 ```sh
 make setup   # constrói as imagens
 make lint    # formatação e análise estática
@@ -36,8 +39,8 @@ make limpar  # remove containers, imagens e volumes do projeto
 
 - O Laravel Rust está em **beta** (0.1.x); os resultados valem para as versões fixadas em
   [`docs/adr/0001-concorrentes-e-versoes.md`](docs/adr/0001-concorrentes-e-versoes.md).
-- O gerador de carga roda na mesma máquina que os servidores: os números comparam os
-  concorrentes entre si, não são valores absolutos.
+- O gerador de carga roda na mesma máquina que os servidores, em núcleos separados: os números
+  comparam os concorrentes entre si, não são valores absolutos.
 
 ## Decisões
 

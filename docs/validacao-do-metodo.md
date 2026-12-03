@@ -37,3 +37,23 @@ desta rodada não são publicados.
    Postgres e a dispersão entre rodadas ao lado de cada número, e o Postgres passou a ser
    amostrado (ADR 0005, item 7). O `pg_stat_statements` derruba a vazão e fica fora das
    medições; serve só para diagnóstico.
+
+## Rodada rápida na VM de referência (03/12/2026)
+
+Mesma rodada rápida, agora na VM `Benchmarks` (ADR 0006: 8 vCPU, núcleos fixados para servidor,
+banco e gerador, pausa de 60 s entre cargas). Os números dela também não são publicados.
+
+- **Nenhuma falha e nenhuma rodada descartada** nas 21 combinações; todas as taxas fixas
+  foram atingidas.
+- **Ruído muito menor que no Mac:** o `gin-pgx` e o `gin-gorm`, com código idêntico, ficaram a
+  até **0,6%** um do outro em `json`, `cpu` e `pedidos` (no Mac, até 4%).
+- **O gerador não é gargalo:** no máximo cerca de 120% dos 300% de CPU dele.
+- **Temperatura do Umbrel:** 68,8 °C no início (logo depois do build das imagens) e 64,3 °C no
+  fim, faixa normal.
+- **As escritas medem o disco:** em `crud-criar` e `crud-atualizar`, os três ficaram perto de
+  5.000 req/s, com servidor e banco longe do teto de CPU. O limite é o `fsync` do WAL do
+  Postgres no disco virtual da VM. O relatório deixa isso explícito: nessas cargas, a
+  diferença entre os frameworks quase não aparece.
+- **Ponto a observar na rodada completa:** uma única medição de taxa fixa do `gin-pgx` no
+  `crud-atualizar` teve p99 de 146 ms (as outras ficaram entre 13 e 19 ms). Com 3 rodadas, a
+  mediana mostra se é recorrente.

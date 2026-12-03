@@ -20,6 +20,7 @@ import datetime as dt
 import hashlib
 import hmac
 import json
+import os
 import random
 import re
 import statistics
@@ -50,7 +51,11 @@ PERFIS = {
 }
 CONCORRENCIA_MAXIMA = 64
 CONCORRENCIA_TAXA = 256
-CPUS_OHA = 4
+# Na VM, o gerador fica em núcleos próprios (compose.vm.yaml e ADR 0006).
+CPUS_OHA = int(os.environ.get("LRBENCH_CPUS_OHA", "4"))
+CPUSET_OHA = os.environ.get("LRBENCH_CPUSET_OHA", "")
+# Pausa entre cargas, para o Umbrel esfriar (Pegadinhas: calor com carga contínua).
+PAUSA_ENTRE_CARGAS = int(os.environ.get("LRBENCH_PAUSA", "0"))
 LABEL = "lrbench.projeto=1"
 
 
@@ -250,7 +255,7 @@ def medir(carga: Carga, servidor: str, duracao: int, concorrencia: int, saida: P
     nome = f"lrbench-oha-{int(time.time() * 1000)}"
     extra = ["-q", f"{taxa:.0f}", "--latency-correction"] if taxa else []
     comando = [
-        "docker", "run", "-d", "--name", nome, "--label", LABEL, "--cpus", str(CPUS_OHA), "--memory", "1g",
+        "docker", "run", "-d", "--name", nome, "--label", LABEL, "--cpus", str(CPUS_OHA), *(["--cpuset-cpus", CPUSET_OHA] if CPUSET_OHA else []), "--memory", "1g",
         "--network", REDE, "-v", f"{entrada}:/entrada:ro", "-v", f"{saida.parent}:/saida",
         IMAGEM_OHA, "--no-tui", "--worker-threads", str(CPUS_OHA), "-z", f"{duracao}s", "-c", str(concorrencia),
         *extra, "--output-format", "json", "-o", f"/saida/{saida.name}",
@@ -359,6 +364,15 @@ def mediana_das_latencias(rodadas: list[dict]) -> dict:
 # --- Execução ------------------------------------------------------------------------------
 
 
+def nome_da_maquina() -> str:
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.exists():
+        for linha in cpuinfo.read_text().splitlines():
+            if linha.startswith("model name"):
+                return linha.split(":", 1)[1].strip()
+    return rodar("sysctl", "-n", "machdep.cpu.brand_string", capturar=True, checar=False).strip()
+
+
 def metadados(perfil_nome: str) -> dict:
     info = json.loads(rodar("docker", "info", "--format", "{{json .}}", capturar=True))
     imagens = {}
@@ -371,9 +385,12 @@ def metadados(perfil_nome: str) -> dict:
         "parametros": {**PERFIS[perfil_nome], "concorrencia_maxima": CONCORRENCIA_MAXIMA,
                        "concorrencia_taxa": CONCORRENCIA_TAXA, "fracao_taxa": FRACAO_TAXA, "cpus_oha": CPUS_OHA,
                        "minimo_taxa_atingida": MINIMO_TAXA_ATINGIDA, "repeticoes_extras": REPETICOES_EXTRAS},
-        "git": rodar("git", "rev-parse", "--short", "HEAD", capturar=True).strip(),
-        "git_sujo": bool(rodar("git", "status", "--porcelain", capturar=True).strip()),
-        "maquina": rodar("sysctl", "-n", "machdep.cpu.brand_string", capturar=True, checar=False).strip(),
+        "git": os.environ.get("LRBENCH_GIT") or rodar("git", "rev-parse", "--short", "HEAD", capturar=True, checar=False).strip(),
+        "git_sujo": os.environ.get("LRBENCH_GIT_SUJO") == "1",
+        "maquina": nome_da_maquina(),
+        "ambiente": os.environ.get("LRBENCH_AMBIENTE", "local"),
+        "compose": os.environ.get("COMPOSE_FILE", "compose.yaml"),
+        "cpuset_oha": CPUSET_OHA,
         "docker": {"versao": info.get("ServerVersion"), "cpus": info.get("NCPU"),
                    "memoria_gib": round(info.get("MemTotal", 0) / 2**30, 1), "kernel": info.get("KernelVersion")},
         "imagens_mib": imagens,
@@ -419,6 +436,10 @@ def main() -> int:
             "servidores": {s: {"maximo": maximos[s], "taxa": latencias[s]} for s in servidores},
         }
         (pasta / "resumo.json").write_text(json.dumps(resultado, ensure_ascii=False, indent=2))
+        if PAUSA_ENTRE_CARGAS and indice < len(cargas) - 1:
+            rodar("docker", "compose", "stop", *SERVIDORES)
+            log(f"pausa de {PAUSA_ENTRE_CARGAS} s para esfriar")
+            time.sleep(PAUSA_ENTRE_CARGAS)
 
     resultado["metadados"]["fim"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     (pasta / "resumo.json").write_text(json.dumps(resultado, ensure_ascii=False, indent=2))

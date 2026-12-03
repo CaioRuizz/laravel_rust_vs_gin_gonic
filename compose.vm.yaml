@@ -1,0 +1,11 @@
+# Sobreposição para a VM de benchmark (8 vCPU): cada peça em núcleos próprios (ADR 0006).
+# Servidor: 0-1; Postgres: 2-3; gerador (oha, fora do compose): 4-6; núcleo 7 livre para o sistema.
+services:
+  postgres:
+    cpuset: "2,3"
+  laravel-rust:
+    cpuset: "0,1"
+  gin-pgx:
+    cpuset: "0,1"
+  gin-gorm:
+    cpuset: "0,1"

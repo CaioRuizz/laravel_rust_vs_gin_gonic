@@ -16,7 +16,7 @@ GO_RUN := docker run --rm --label lrbench.projeto=1 \
 	-v lrbench-go-mod-vol:/go/pkg/mod -v lrbench-go-build-vol:/root/.cache/go-build \
 	-v "$(CURDIR)/apps/gin":/src -w /src $(GO_IMG)
 
-.PHONY: help setup lint test test-unidade test-equivalencia up down smoke bench relatorio limpar
+.PHONY: help setup lint test test-unidade test-equivalencia up down smoke bench relatorio limpar vm-preparar vm-sincronizar vm-bench vm-resultados
 
 help: ## Lista os alvos
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -57,6 +57,24 @@ smoke: up ## Confere que os três servidores respondem igual em /api/json
 PERFIL ?= rapido
 bench: ## Rodada de carga (PERFIL=rapido|completo; CARGAS=json,cpu… opcional)
 	python3 bench/executar.py --perfil $(PERFIL) $(if $(CARGAS),--cargas $(CARGAS))
+
+# --- VM de benchmark (ADR 0006). Ligar e desligar a VM é pelo MCP do Umbrel, fora do Makefile.
+VM_SSH ?= $(HOME)/.config/lrbench/ssh.sh
+VM_DIR := lrbench
+
+vm-preparar: ## Instala Docker e afins na VM (idempotente)
+	$(VM_SSH) 'bash -s' < infra/vm/preparar-vm.sh
+
+vm-sincronizar: ## Copia o código (arquivos do git, sem os ignorados) para a VM
+	$(VM_SSH) -n '! pgrep -f "python3 bench/executar.py" >/dev/null || { echo "rodada em andamento na VM; não sincronizo" >&2; exit 1; }'
+	$(VM_SSH) -n 'mkdir -p $(VM_DIR) && cd $(VM_DIR) && find . -mindepth 1 -maxdepth 1 ! -name resultados ! -name .tmp -exec rm -rf {} +'
+	git ls-files -co --exclude-standard -z | COPYFILE_DISABLE=1 xargs -0 tar -czf - | $(VM_SSH) 'tar -xzf - -C $(VM_DIR)'
+
+vm-bench: vm-sincronizar ## Dispara a rodada na VM, desacoplada do SSH (PERFIL=rapido|completo)
+	$(VM_SSH) -n 'cd $(VM_DIR) && infra/vm/disparar.sh $(PERFIL) "$(CARGAS)" $(shell git rev-parse --short HEAD) $(if $(shell git status --porcelain),1,0)'
+
+vm-resultados: ## Traz da VM os resultados (resultados/) para o Mac
+	$(VM_SSH) -n 'cd $(VM_DIR) && tar -czf - resultados' | tar -xzf -
 
 relatorio: ## Gera o relatório com gráficos (fase 3)
 	@echo "Ainda não implementado: entra na fase 3 (docs/fases.md)."; exit 1
