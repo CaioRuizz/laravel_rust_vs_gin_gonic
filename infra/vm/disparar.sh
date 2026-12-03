@@ -7,7 +7,7 @@ cargas=${2:-}
 mkdir -p resultados
 export COMPOSE_FILE=compose.yaml:compose.vm.yaml LRBENCH_CPUS_OHA=3 LRBENCH_CPUSET_OHA=4-6 \
   LRBENCH_PAUSA=60 LRBENCH_AMBIENTE=vm-benchmarks LRBENCH_GIT=${3:-} LRBENCH_GIT_SUJO=${4:-0}
-if pgrep -f "python3 bench/executar.py" >/dev/null; then
+if pgrep -f "[p]ython3 bench/executar.py" >/dev/null; then
   echo "já há uma rodada em andamento" >&2
   exit 1
 fi

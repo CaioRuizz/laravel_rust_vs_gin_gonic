@@ -66,7 +66,7 @@ vm-preparar: ## Instala Docker e afins na VM (idempotente)
 	$(VM_SSH) 'bash -s' < infra/vm/preparar-vm.sh
 
 vm-sincronizar: ## Copia o código (arquivos do git, sem os ignorados) para a VM
-	$(VM_SSH) -n '! pgrep -f "python3 bench/executar.py" >/dev/null || { echo "rodada em andamento na VM; não sincronizo" >&2; exit 1; }'
+	$(VM_SSH) -n '! pgrep -f "[p]ython3 bench/executar.py" >/dev/null || { echo "rodada em andamento na VM; não sincronizo" >&2; exit 1; }'
 	$(VM_SSH) -n 'mkdir -p $(VM_DIR) && cd $(VM_DIR) && find . -mindepth 1 -maxdepth 1 ! -name resultados ! -name .tmp -exec rm -rf {} +'
 	git ls-files -co --exclude-standard -z | COPYFILE_DISABLE=1 xargs -0 tar -czf - | $(VM_SSH) 'tar -xzf - -C $(VM_DIR)'
 
