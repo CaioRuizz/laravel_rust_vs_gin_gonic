@@ -35,7 +35,7 @@ test-unidade: ## Testes unitários das implementações e do orquestrador (sem b
 	$(GO_RUN) go test ./...
 	$(RUST_RUN) cargo test --locked --release
 	docker run --rm --label lrbench.projeto=1 -v "$(CURDIR)/bench":/bench:ro -w /bench $(PY_IMG) \
-		python -m unittest -v test_executar
+		python -m unittest -v test_executar test_relatorio
 
 test-equivalencia: up ## Mesmas requisições aos três servidores, conferindo o contrato
 	docker run --rm --label lrbench.projeto=1 --network lrbench_default \
@@ -76,8 +76,8 @@ vm-bench: vm-sincronizar ## Dispara a rodada na VM, desacoplada do SSH (PERFIL=r
 vm-resultados: ## Traz da VM os resultados (resultados/) para o Mac
 	$(VM_SSH) -n 'cd $(VM_DIR) && tar -czf - resultados' | tar -xzf -
 
-relatorio: ## Gera o relatório com gráficos (fase 3)
-	@echo "Ainda não implementado: entra na fase 3 (docs/fases.md)."; exit 1
+relatorio: ## Gera docs/relatorio.md e os gráficos a partir da rodada completa mais recente
+	python3 bench/relatorio.py $(RESUMO)
 
 limpar: ## Remove containers, imagens e volumes do projeto (só os do projeto)
 	$(COMPOSE) --profile carga down --remove-orphans --volumes --rmi local
